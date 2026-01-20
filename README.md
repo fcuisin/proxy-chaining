@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Middleware Chaining POC
 
-## Getting Started
+A proof of concept for chaining Next.js middlewares with path-based routing support.
 
-First, run the development server:
+## Overview
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+This project demonstrates a pattern for composing multiple Next.js middlewares using a chain function. Each middleware in the chain can optionally specify a path matcher to control when it runs.
+
+## Features
+
+- **Middleware chaining**: Compose multiple middlewares in sequence
+- **Path-based routing**: Apply middlewares only to specific routes using string patterns or RegExp
+- **Factory pattern**: Each middleware is a factory that wraps the next middleware in the chain
+
+## API
+
+### `chain(configs: ProxyConfig[])`
+
+Creates a chained middleware from an array of configurations.
+
+```typescript
+type ProxyConfig = {
+  factory: ProxyFactory | ProxyFactory[];
+  matcher?: string | RegExp;
+};
+
+type ProxyFactory = (middleware: NextProxy) => NextProxy;
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- `factory`: A middleware factory (or array of factories) that wraps the next middleware
+- `matcher`: Optional path pattern to match. Supports `path-to-regexp` syntax or RegExp
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Example
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```typescript
+// src/proxy.ts
+import { chain } from "./utils/chain";
+import { withAuth } from "./utils/withAuth";
+import { withLogger } from "./utils/withLogger";
 
-## Learn More
+export default chain([
+  { factory: withLogger },                              // Runs on all paths
+  { factory: withAuth, matcher: "/dashboard{/*path}" }, // Only /dashboard/*
+]);
+```
 
-To learn more about Next.js, take a look at the following resources:
+### Creating a middleware factory
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```typescript
+import { NextFetchEvent, NextRequest, type NextProxy } from "next/server";
+import { ProxyFactory } from "./chain";
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+export const withLogger: ProxyFactory = (proxy: NextProxy) => {
+  return async (request: NextRequest, event: NextFetchEvent) => {
+    console.log(`[Logger] ${request.method} ${request.nextUrl.pathname}`);
+    return await proxy(request, event);
+  };
+};
+```
 
-## Deploy on Vercel
+### Chaining multiple factories on the same route
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```typescript
+export default chain([
+  { factory: [withLogger, withAuth], matcher: "/api{/*path}" },
+]);
+```
