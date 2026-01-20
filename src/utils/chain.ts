@@ -10,7 +10,10 @@ export type ProxyConfig = {
   matcher?: Matcher;
 };
 
-function matchPath(matcher: Matcher | undefined, pathname: string): boolean {
+function isMatchingPath(
+  matcher: Matcher | undefined,
+  pathname: string,
+): boolean {
   if (!matcher) return true; // No matcher = match all paths
 
   if (matcher instanceof RegExp) {
@@ -36,7 +39,7 @@ export function chain(fns: ProxyConfig[] = [], index = 0): NextProxy {
 
   return (request, event) => {
     const pathname = request.nextUrl.pathname;
-    if (matchPath(matcher, pathname)) {
+    if (isMatchingPath(matcher, pathname)) {
       return subChain(request, event);
     }
     return next(request, event);
